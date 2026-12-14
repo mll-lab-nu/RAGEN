@@ -147,9 +147,7 @@ def generate_sudoku_puzzle(grid_size: int = 9, difficulty: str = "easy", seed: i
         Tuple of (puzzle_grid, solution_grid) where puzzle_grid has some cells filled
         and solution_grid is the complete solution
     """
-    if seed is not None:
-        random.seed(seed)
-        np.random.seed(seed)
+    rng = random.Random(seed)
 
     # Create a solved grid first
     solution_grid = np.zeros((grid_size, grid_size), dtype=int)
@@ -162,7 +160,7 @@ def generate_sudoku_puzzle(grid_size: int = 9, difficulty: str = "easy", seed: i
 
         row, col = empty_cells[0]
         numbers = list(range(1, grid_size + 1))
-        random.shuffle(numbers)
+        rng.shuffle(numbers)
 
         for num in numbers:
             if is_valid_placement(grid, row, col, num):
@@ -185,7 +183,7 @@ def generate_sudoku_puzzle(grid_size: int = 9, difficulty: str = "easy", seed: i
 
     num_to_remove = cells_to_remove.get(difficulty, cells_to_remove["easy"])
     cells = [(i, j) for i in range(grid_size) for j in range(grid_size)]
-    random.shuffle(cells)
+    rng.shuffle(cells)
 
     for i in range(num_to_remove):
         row, col = cells[i]
