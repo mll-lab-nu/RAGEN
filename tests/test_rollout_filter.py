@@ -86,6 +86,29 @@ def test_reward_variance_filter_reduces_batch_size():
     assert "rollout/in_group_std" in metrics
 
 
+@pytest.mark.parametrize(
+    ("top_p", "kept_rows"),
+    [(1.0, [0, 1, 2, 3, 4, 5, 6]), (0.5, [3, 4, 5, 6])],
+)
+def test_reward_std_follows_turns_of_each_episode(top_p, kept_rows):
+    # Four episodes in two groups, with 2, 1, 3 and 1 turns respectively.
+    batch = _make_reward_batch(num_groups=1, group_size=7, traj_len=1)
+    batch.non_tensor_batch["episode_ids"] = np.array([0, 0, 1, 2, 2, 2, 3])
+    batch.non_tensor_batch["group_ids"] = np.array([10, 10, 10, 20, 20, 20, 20])
+    rewards = torch.tensor([0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 4.0])
+    batch.batch["original_rm_scores"] = rewards.unsqueeze(-1)
+    rollout_filter = _make_top_p_filter(
+        num_groups=2, value=top_p, top_p_prob_mode="linear", include_zero=True
+    )
+
+    filtered_batch, _ = rollout_filter.filter(batch)
+
+    group_std = torch.tensor([[0.0, 2.0], [0.0, 4.0]]).std(dim=1)
+    expected_std = group_std.repeat_interleave(torch.tensor([3, 4]))
+    np.testing.assert_array_equal(filtered_batch.non_tensor_batch["uids"], kept_rows)
+    torch.testing.assert_close(filtered_batch.batch["reward_std"], expected_std[kept_rows])
+
+
 def test_entropy_variance_filter_uses_compute_log_prob():
     num_groups, group_size, traj_len = 2, 3, 4
     batch = _make_reward_batch(num_groups, group_size, traj_len)
