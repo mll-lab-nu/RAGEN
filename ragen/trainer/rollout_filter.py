@@ -455,49 +455,24 @@ class RewardRolloutFilter(RolloutFilter):
         metrics["rollout/_group_ids"] = group_ids_for_metrics.detach().cpu()
         metrics["rollout/_selected_group_ids"] = group_ids_for_metrics[top_groups].detach().cpu()
 
+        # Attach the original group statistic to each batch row before masking.
+        # In turn-level mode, episodes can contribute different numbers of rows.
+        if has_episode_ids:
+            episode_to_group = {eid: i // group_size for i, eid in enumerate(unique_episodes)}
+            turn_groups = torch.tensor([episode_to_group[eid] for eid in episode_ids], dtype=torch.long)
+            batch.batch["reward_std"] = in_group_std[turn_groups]
+        else:
+            batch.batch["reward_std"] = in_group_std.repeat_interleave(group_size)
+
         if self.strategy == "top_p" and self.config.value >= 1 and self.config.include_zero:
-            # Attach reward std to batch even if not filtering
-            reward_std_per_sample = in_group_std.unsqueeze(1).expand(-1, group_size).reshape(-1)
-            batch.batch["reward_std"] = reward_std_per_sample
             return batch, metrics
 
         if has_episode_ids:
-            # Build mask for turn-level samples based on selected groups
-            # First, find which episodes belong to selected groups
-            selected_episodes = set()
-            for gid in top_groups.cpu().tolist():
-                start_ep = gid * group_size
-                end_ep = start_ep + group_size
-                for ep_idx in range(start_ep, end_ep):
-                    selected_episodes.add(unique_episodes[ep_idx])
-
-            # Build turn-level mask
-            mask = torch.tensor(
-                [episode_ids[i] in selected_episodes for i in range(len(episode_ids))],
-                dtype=torch.bool
-            )
+            mask = self._groups_to_mask(top_groups, group_size=1)[turn_groups]
         else:
             mask = self._groups_to_mask(top_groups, group_size)
 
-        batch = self._apply_mask(batch, mask)
-
-        # Re-compute reward std for kept samples to ensure alignment
-        # Note: The actor will receive the filtered batch, so we need to attach the info here.
-        # Ideally we want the ORIGINAL group std, not the filtered one (which might be 0 if single sample kept).
-        # We broadcast the original in_group_std to the original batch size, then apply the mask.
-        reward_std_per_sample = in_group_std.unsqueeze(1).expand(-1, group_size).reshape(-1)
-        
-        # Apply the same mask to the reward_std tensor
-        if has_episode_ids:
-             # Mask is already boolean of shape (batch_size,)
-             reward_std_filtered = reward_std_per_sample[mask]
-        else:
-             # Mask is boolean of shape (batch_size,)
-             reward_std_filtered = reward_std_per_sample[mask]
-        
-        batch.batch["reward_std"] = reward_std_filtered
-
-        return batch, metrics
+        return self._apply_mask(batch, mask), metrics
 
     def split_into_buckets(self, batch: DataProto) -> Dict[str, DataProto]:
         """Splits the batch into variance buckets for gradient analysis."""
