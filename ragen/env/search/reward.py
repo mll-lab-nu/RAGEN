@@ -105,7 +105,7 @@ class SearchRewardFn:
         # 3. Direct answer patterns
         answer_patterns = [
             r"(?:the\s+)?(?:correct\s+)?answer\s+is\s*:?\s*([^.!?]+)",
-            r"(?:therefore|thus|so|hence)\s*,?\s*([^.!?]+)",
+            r"\b(?:therefore|thus|so|hence)\b\s*,?\s*([^.!?]+)",
         ]
         for pattern in answer_patterns:
             match = re.search(pattern, response, re.IGNORECASE)
