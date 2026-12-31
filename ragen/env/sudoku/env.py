@@ -123,6 +123,7 @@ class SudokuEnv(BaseLanguageBasedEnv, gym.Env):
             Tuple of (observation, reward, done, info)
         """
         self.num_steps += 1
+        step_limit_reached = self.num_steps >= self.max_steps
 
         # Parse the action
         success, row, col, num, error_msg = self.parse_action(action)
@@ -136,7 +137,7 @@ class SudokuEnv(BaseLanguageBasedEnv, gym.Env):
                 "success": False,
                 "error": error_msg
             }
-            return self.render(), reward, False, info
+            return self.render(), reward, step_limit_reached, info
 
         # Check if cell is modifiable (not part of initial puzzle)
         if self.initial_grid[row, col] != 0:
@@ -148,7 +149,7 @@ class SudokuEnv(BaseLanguageBasedEnv, gym.Env):
                 "success": False,
                 "error": "Cannot modify initial cells"
             }
-            return self.render(), reward, False, info
+            return self.render(), reward, step_limit_reached, info
 
         # Check if placement is valid according to Sudoku rules
         if not is_valid_placement(self.current_grid, row, col, num):
@@ -182,7 +183,7 @@ class SudokuEnv(BaseLanguageBasedEnv, gym.Env):
                 "error": f"Number {num} conflicts with {conflict_str}",
                 "valid_numbers": sorted(valid_nums)
             }
-            return self.render(), reward, False, info
+            return self.render(), reward, step_limit_reached, info
 
         # Place the number
         old_value = self.current_grid[row, col]
@@ -205,7 +206,7 @@ class SudokuEnv(BaseLanguageBasedEnv, gym.Env):
             reward += self.config.completion_bonus
 
         # Check for max steps
-        done = solved or (self.num_steps >= self.max_steps)
+        done = solved or step_limit_reached
 
         info = {
             "action_is_effective": True,
